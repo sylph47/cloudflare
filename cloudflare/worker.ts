@@ -4,6 +4,8 @@ export interface Env {
   MEDIA: R2Bucket;
   CACHE: KVNamespace;
   JWT_SECRET?: string;
+  FRONTEND_URL?: string;
+  APP_BASE_URL?: string;
 }
 
 const json = (body: unknown, status = 200): Response =>
@@ -380,7 +382,7 @@ async function getPublicProfile(env: Env, kind: "player" | "organizer", key: str
   }
   delete row.publicUserId; delete row.userDisplayName; delete row.username; delete row.bcid; delete row.photoUrl; delete row.status;
   const base = env.FRONTEND_URL || env.APP_BASE_URL || new URL("https://bractrac.app").origin;
-  const slug = kind === "player" ? String(row.user?.username || row.id) : String(row.organizationName).toLowerCase().replace(/\s+/g,"-");
+  const slug = kind === "player" ? String(row.username || row.id) : String(row.organizationName).toLowerCase().replace(/\s+/g,"-");
   const canonicalUrl = `${base.replace(/\/+$/,"")}/${kind === "player" ? "players" : "organizers"}/${slug}`;
   return json({ ...row, slug, canonicalUrl, shareUrl: canonicalUrl });
 }
