@@ -10,7 +10,7 @@
 
 ## Current migration status
 
-The Worker foundation and translated D1 schema are in progress. The game catalog read endpoints and native JWT-protected `GET /api/v1/auth/me` endpoint are implemented. Native authentication storage has been added, including OTP records and a rebuilt User table definition that permits Firebase-independent accounts.
+The Worker foundation and translated D1 schema are in progress. The game catalog read endpoints, native JWT-protected `GET /api/v1/auth/me`, and authenticated `GET /api/v1/profile/me` profile collection endpoint are implemented. Native authentication storage has been added, including OTP records and a rebuilt User table definition that permits Firebase-independent accounts.
 
 **The D1 migrations have not yet been applied to a real Cloudflare database.** The User table rebuild and all foreign-key relationships must pass the clean local D1 migration workflow before the schema is considered validated. The Worker API is not yet feature-complete, and the existing NestJS backend must remain available as the reference implementation until route and business-rule parity is established.
 
@@ -26,7 +26,7 @@ Create a D1 database named `bractrac`, an R2 bucket named `bractrac-media`, and 
 
 1. Translate the complete Prisma schema and historical migrations to D1-compatible SQLite, preserving constraints, indexes, defaults, relations and business invariants.
 2. Port native authentication using compatible password verification, Web Crypto JWT signing and verification, secure OTP storage, and Resend email delivery. The current Worker verifies existing HS256 native JWTs and resolves the active user for `/auth/me`; registration, OTP, login, forgot-password and reset-password remain unported and return 501. Do not enable those routes until password compatibility and email delivery are implemented and tested.
-3. Port player, organizer and official profiles plus the existing Discord, Steam, Twitch and Google OAuth/OpenID linking flows with their state, nonce, PKCE, signature and redirect validation.
+3. Port profile creation and update operations, the unified player identity response, public profile lookups, and the existing Discord, Steam, Twitch and Google OAuth/OpenID linking flows with their state, nonce, PKCE, signature and redirect validation.
 4. Port tournament, registration, team, bracket, match, scoring, dispute, official, scheduling, notification, audit, statistics, API-key and webhook routes while preserving the existing `/api/v1` contract.
 5. Move media upload and deletion to R2 with authenticated ownership checks.
 6. Point the frontend API client at same-origin `/api/v1`.

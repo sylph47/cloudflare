@@ -229,6 +229,21 @@ async function getAuthenticatedUser(request: Request, env: Env): Promise<Record<
   };
 }
 
+async function getMyProfiles(request: Request, env: Env): Promise<Response> {
+  const authenticated = await getAuthenticatedUser(request, env);
+  if (authenticated instanceof Response) return authenticated;
+  const userId = String(authenticated.id);
+  const [player, organizer, official] = await Promise.all([
+    env.DB.prepare('SELECT * FROM "PlayerProfile" WHERE "userId" = ? LIMIT 1')
+      .bind(userId).first<Record<string, unknown>>(),
+    env.DB.prepare('SELECT * FROM "OrganizerProfile" WHERE "userId" = ? LIMIT 1')
+      .bind(userId).first<Record<string, unknown>>(),
+    env.DB.prepare('SELECT * FROM "OfficialProfile" WHERE "userId" = ? LIMIT 1')
+      .bind(userId).first<Record<string, unknown>>(),
+  ]);
+  return json({ player: player ?? null, organizer: organizer ?? null, official: official ?? null });
+}
+
 async function health(env: Env): Promise<Response> {
   try {
     const db = await env.DB.prepare(
@@ -260,6 +275,15 @@ export default {
     if (path === "/api/health" || path === "/api/v1/health") {
       if (request.method !== "GET") return json({ message: "Method not allowed" }, 405);
       return health(env);
+    }
+
+    if (path === "/api/v1/profile/me" || path === "/api/profile/me") {
+      if (request.method !== "GET") return json({ message: "Method not allowed" }, 405);
+      try {
+        return await getMyProfiles(request, env);
+      } catch {
+        return json({ statusCode: 503, message: "Profile service is unavailable." }, 503);
+      }
     }
 
     if (path === "/api/v1/auth/me" || path === "/api/auth/me") {
