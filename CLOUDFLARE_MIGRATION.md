@@ -10,7 +10,7 @@
 
 ## Current migration status
 
-The Worker foundation and translated D1 schema are in progress. The game catalog read endpoints, native JWT-protected `GET /api/v1/auth/me`, and authenticated `GET /api/v1/profile/me` profile collection endpoint are implemented. Native authentication storage has been added, including OTP records and a rebuilt User table definition that permits Firebase-independent accounts.
+The Worker foundation and translated D1 schema are in progress. Implemented Worker routes currently include health, game catalog reads, native JWT-protected current-user lookup, profile collection lookup, player/organizer/official profile create and update, and public player/organizer profile lookup. Profile CRUD preserves the existing avatar URL restrictions, profile visibility filtering, organizer role promotion, and partial-update behavior. Unified player identity and connected-account extensions remain outstanding. Native authentication storage has been added, including OTP records and a rebuilt User table definition that permits Firebase-independent accounts.
 
 **The D1 migrations have not yet been applied to a real Cloudflare database.** The User table rebuild and all foreign-key relationships must pass the clean local D1 migration workflow before the schema is considered validated. The Worker API is not yet feature-complete, and the existing NestJS backend must remain available as the reference implementation until route and business-rule parity is established.
 
@@ -25,8 +25,8 @@ Create a D1 database named `bractrac`, an R2 bucket named `bractrac-media`, and 
 ## Migration sequence
 
 1. Translate the complete Prisma schema and historical migrations to D1-compatible SQLite, preserving constraints, indexes, defaults, relations and business invariants.
-2. Port native authentication using compatible password verification, Web Crypto JWT signing and verification, secure OTP storage, and Resend email delivery. The current Worker verifies existing HS256 native JWTs and resolves the active user for `/auth/me`; registration, OTP, login, forgot-password and reset-password remain unported and return 501. Do not enable those routes until password compatibility and email delivery are implemented and tested.
-3. Port profile creation and update operations, the unified player identity response, public profile lookups, and the existing Discord, Steam, Twitch and Google OAuth/OpenID linking flows with their state, nonce, PKCE, signature and redirect validation.
+2. Port native authentication using compatible password verification, Web Crypto JWT signing and verification, secure OTP storage, and Resend email delivery. The current Worker verifies existing HS256 native JWTs and resolves the active user for `/auth/me`; registration, OTP, login, forgot-password and reset-password remain unported. Do not enable those routes until password compatibility and email delivery are implemented and tested.
+3. Complete the unified player identity response and connected-account extensions, then port the existing Discord, Steam, Twitch and Google OAuth/OpenID linking flows with their state, nonce, PKCE, signature and redirect validation. Basic profile CRUD and public profile lookup routes are now present in the Worker.
 4. Port tournament, registration, team, bracket, match, scoring, dispute, official, scheduling, notification, audit, statistics, API-key and webhook routes while preserving the existing `/api/v1` contract.
 5. Move media upload and deletion to R2 with authenticated ownership checks.
 6. The frontend API client now defaults to same-origin `/api/v1`; an explicit `VITE_API_BASE_URL` still overrides this for controlled environments. Complete and verify the remaining API routes before switching production traffic.
