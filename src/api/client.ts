@@ -6,7 +6,7 @@ import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from "axios";
 import { setupInterceptors, AUTH_TOKEN_KEY, REFRESH_TOKEN_KEY } from "./interceptors";
 import { ApiResponse } from "./types";
 
-const DEFAULT_BASE_URL = "https://bractrac.onrender.com/api/v1";
+const DEFAULT_BASE_URL = "/api/v1";
 
 const getBaseUrl = (): string => {
   const env = (import.meta as unknown as { env?: Record<string, string> }).env;

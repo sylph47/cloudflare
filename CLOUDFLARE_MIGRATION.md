@@ -29,7 +29,7 @@ Create a D1 database named `bractrac`, an R2 bucket named `bractrac-media`, and 
 3. Port profile creation and update operations, the unified player identity response, public profile lookups, and the existing Discord, Steam, Twitch and Google OAuth/OpenID linking flows with their state, nonce, PKCE, signature and redirect validation.
 4. Port tournament, registration, team, bracket, match, scoring, dispute, official, scheduling, notification, audit, statistics, API-key and webhook routes while preserving the existing `/api/v1` contract.
 5. Move media upload and deletion to R2 with authenticated ownership checks.
-6. Point the frontend API client at same-origin `/api/v1`.
+6. The frontend API client now defaults to same-origin `/api/v1`; an explicit `VITE_API_BASE_URL` still overrides this for controlled environments. Complete and verify the remaining API routes before switching production traffic.
 7. Add parity tests for existing domain rules before removing the NestJS, Prisma, PostgreSQL and Redis runtime dependencies.
 
 Firebase project configuration has been removed from this clone. API-backed compatibility adapters and Firebase dependencies must only be removed after all remaining call sites are migrated and verified.
