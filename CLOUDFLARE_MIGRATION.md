@@ -50,3 +50,8 @@ Firebase project configuration has been removed from this clone. API-backed comp
 ## Unified player identity progress
 
 `GET /api/v1/profile/player/me` now initializes a missing player profile and returns the source response envelope for identity, connected-account provider states, and active team allocation. `GET /api/v1/profile/player/connections` returns the source-compatible `{ linked, providers }` shape. Games played and tournament history are still outstanding, as are team roster expansion and the OAuth initiate/launch/callback/unlink flows. These are explicit parity gaps, not completed features.
+
+
+## Connected-account unlink
+
+`DELETE /api/v1/profile/player/connections/:provider` is now implemented for Discord, Steam, Twitch, and Google. It requires the authenticated user, resolves that user's PlayerProfile, returns the source-compatible not-found errors when the profile or provider link is absent, and deletes only that provider link. OAuth initiation, launch, provider callback verification, and mobile/web callback completion remain unported; unlink alone does not make OAuth linking complete.

@@ -274,6 +274,21 @@ async function getUnifiedPlayerIdentity(request: Request, env: Env): Promise<Res
   return json({identity:{playerId:profile.id,userId,avatar:profile.avatar || user.photoUrl || null,displayName:profile.displayName || user.displayName,username:user.username || null,accountStatus:user.status,isVerified:Boolean(profile.isVerified),isEmailVerified:Boolean(user.isEmailVerified),visibility:profile.visibility || "PUBLIC",country:profile.country ?? null,state:profile.state ?? null,city:profile.city ?? null,bio:profile.bio ?? null,preferredPlatforms:parseJsonArray(profile.preferredPlatforms),slug,canonicalUrl,shareUrl:canonicalUrl,createdAt:profile.createdAt,updatedAt:profile.updatedAt},connectedAccounts:{linked,providers},gamesPlayed:[],teams:{isIndependentCompetitor:activeTeams.length===0,competitorStatus:activeTeams.length===0?"INDEPENDENT_COMPETITOR":"TEAM_ROSTER",activeTeams,primaryTeam:activeTeams[0] || null},tournamentHistory:[]});
 }
 
+async function unlinkConnectedAccount(request: Request, env: Env, providerParam: string): Promise<Response> {
+  const user = await getAuthenticatedUser(request, env);
+  if (user instanceof Response) return user;
+  const provider = String(providerParam || "").trim().toUpperCase();
+  if (!["DISCORD","STEAM","TWITCH","GOOGLE"].includes(provider)) {
+    return json({ statusCode: 400, message: 'Unsupported connection provider "' + providerParam + '". Supported providers: discord, steam, twitch, google.' },400);
+  }
+  const profile = await env.DB.prepare('SELECT "id" FROM "PlayerProfile" WHERE "userId" = ? LIMIT 1').bind(user.id).first<{id:string}>();
+  if (!profile) return json({ statusCode: 404, message: "Player profile not found." },404);
+  const existing = await env.DB.prepare('SELECT "id" FROM "ConnectedAccount" WHERE "playerProfileId" = ? AND "provider" = ? LIMIT 1').bind(profile.id,provider).first<{id:string}>();
+  if (!existing) return json({ statusCode: 404, message: "No linked " + provider + " account found for your profile." },404);
+  await env.DB.prepare('DELETE FROM "ConnectedAccount" WHERE "playerProfileId" = ? AND "provider" = ?').bind(profile.id,provider).run();
+  return json({ unlinked: true, provider });
+}
+
 async function listConnectedAccounts(request: Request, env: Env): Promise<Response> {
   const user = await getAuthenticatedUser(request,env);
   if (user instanceof Response) return user;
@@ -496,6 +511,13 @@ export default {
       if (request.method !== "POST" && request.method !== "PUT") return json({ message: "Method not allowed" }, 405);
       try { return await profileWrite(request, env, kind, request.method === "PUT"); }
       catch { return json({ statusCode: 503, message: "Profile service is unavailable." }, 503); }
+    }
+
+    const unlinkMatch = path.match(/^\/api\/(?:v1\/)?profile\/player\/connections\/([^/]+)$/);
+    if (unlinkMatch) {
+      if (request.method !== "DELETE") return json({ message: "Method not allowed" },405);
+      try { return await unlinkConnectedAccount(request,env,decodeURIComponent(unlinkMatch[1])); }
+      catch { return json({ statusCode: 503, message: "Connected account service is unavailable." },503); }
     }
 
     if (path === "/api/v1/profile/player/connections" || path === "/api/profile/player/connections") {
