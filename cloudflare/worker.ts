@@ -6,6 +6,14 @@ export interface Env {
   JWT_SECRET?: string;
   FRONTEND_URL?: string;
   APP_BASE_URL?: string;
+  BACKEND_PUBLIC_URL?: string;
+  STEAM_OPENID_REALM?: string;
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_CLIENT_SECRET?: string;
+  TWITCH_CLIENT_ID?: string;
+  TWITCH_CLIENT_SECRET?: string;
+  GOOGLE_OAUTH_CLIENT_ID?: string;
+  GOOGLE_OAUTH_CLIENT_SECRET?: string;
 }
 
 const json = (body: unknown, status = 200): Response =>
@@ -231,6 +239,57 @@ async function getAuthenticatedUser(request: Request, env: Env): Promise<Record<
   };
 }
 
+
+async function getUnifiedPlayerIdentity(request: Request, env: Env): Promise<Response> {
+  const user = await getAuthenticatedUser(request, env);
+  if (user instanceof Response) return user;
+  const userId = String(user.id);
+  let profile = await env.DB.prepare('SELECT * FROM "PlayerProfile" WHERE "userId" = ?').bind(userId).first<Record<string, unknown>>();
+  if (!profile) {
+    const now = new Date().toISOString();
+    await env.DB.prepare('INSERT INTO "PlayerProfile" ("id","userId","displayName","avatar","favoriteGames","preferredPlatforms","createdAt","updatedAt") VALUES (?,?,?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),userId,String(user.displayName || user.username || "BracTrac Player"),user.photoUrl ?? null,"[]","[]",now,now).run();
+    profile = await env.DB.prepare('SELECT * FROM "PlayerProfile" WHERE "userId" = ?').bind(userId).first<Record<string, unknown>>();
+  }
+  if (!profile) return json({ statusCode: 500, message: "Unable to initialize player identity." },500);
+  const [accounts, owned, memberships] = await Promise.all([
+    env.DB.prepare('SELECT * FROM "ConnectedAccount" WHERE "playerProfileId" = ? ORDER BY "createdAt"').bind(profile.id).all<Record<string,unknown>>(),
+    env.DB.prepare('SELECT * FROM "Team" WHERE "ownerPlayerProfileId" = ? AND "status" != ? ORDER BY "createdAt" DESC').bind(profile.id,"DISBANDED").all<Record<string,unknown>>(),
+    env.DB.prepare('SELECT t.*, tm."role" AS "memberRole", tm."joinedAt" AS "memberJoinedAt" FROM "TeamMember" tm JOIN "Team" t ON t."id" = tm."teamId" WHERE tm."playerProfileId" = ? AND tm."status" = ? AND t."status" != ? ORDER BY t."createdAt" DESC').bind(profile.id,"ACCEPTED","DISBANDED").all<Record<string,unknown>>()
+  ]);
+  const teamMap = new Map<string,Record<string,unknown>>();
+  for (const team of [...(owned.results ?? []),...(memberships.results ?? [])]) teamMap.set(String(team.id),team);
+  const activeTeams = Array.from(teamMap.values()).map(team => ({teamId:team.id,name:team.name,tag:team.tag,logo:team.logo ?? null,description:team.description ?? null,status:team.status,role:team.memberRole || (team.ownerPlayerProfileId === profile!.id ? "CAPTAIN" : "PLAYER"),joinedAt:team.memberJoinedAt || team.createdAt || null,memberCount:null,roster:[]}));
+  const byProvider = new Map((accounts.results ?? []).map(row => [String(row.provider),row]));
+  const providers: Record<string,unknown> = {};
+  const linked: Record<string,unknown>[] = [];
+  for (const provider of ["DISCORD","STEAM","TWITCH","GOOGLE"]) {
+    const row = byProvider.get(provider);
+    const configured = provider === "DISCORD" ? Boolean(env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET) : provider === "STEAM" ? Boolean(env.STEAM_OPENID_REALM || env.BACKEND_PUBLIC_URL) : provider === "TWITCH" ? Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET) : Boolean(env.GOOGLE_OAUTH_CLIENT_ID && env.GOOGLE_OAUTH_CLIENT_SECRET);
+    const item = row ? {provider,connected:true,externalUserId:row.externalUserId,username:row.externalUsername ?? null,displayName:row.externalDisplayName ?? null,avatarUrl:row.externalAvatarUrl ?? null,verifiedAt:row.verifiedAt ?? row.createdAt ?? null,configured} : {provider,connected:false,externalUserId:null,username:null,displayName:null,avatarUrl:null,verifiedAt:null,configured};
+    providers[provider]=item; if(row) linked.push(item);
+  }
+  const slug = String(user.username || profile.id);
+  const canonicalUrl = (env.FRONTEND_URL || env.APP_BASE_URL || "http://localhost:3000").replace(/\\/+$/,"") + "/players/" + slug;
+  return json({identity:{playerId:profile.id,userId,avatar:profile.avatar || user.photoUrl || null,displayName:profile.displayName || user.displayName,username:user.username || null,accountStatus:user.status,isVerified:Boolean(profile.isVerified),isEmailVerified:Boolean(user.isEmailVerified),visibility:profile.visibility || "PUBLIC",country:profile.country ?? null,state:profile.state ?? null,city:profile.city ?? null,bio:profile.bio ?? null,preferredPlatforms:parseJsonArray(profile.preferredPlatforms),slug,canonicalUrl,shareUrl:canonicalUrl,createdAt:profile.createdAt,updatedAt:profile.updatedAt},connectedAccounts:{linked,providers},gamesPlayed:[],teams:{isIndependentCompetitor:activeTeams.length===0,competitorStatus:activeTeams.length===0?"INDEPENDENT_COMPETITOR":"TEAM_ROSTER",activeTeams,primaryTeam:activeTeams[0] || null},tournamentHistory:[]});
+}
+
+async function listConnectedAccounts(request: Request, env: Env): Promise<Response> {
+  const user = await getAuthenticatedUser(request,env);
+  if (user instanceof Response) return user;
+  const profile = await env.DB.prepare('SELECT "id" FROM "PlayerProfile" WHERE "userId" = ?').bind(user.id).first<{id:string}>();
+  const rows = profile ? await env.DB.prepare('SELECT * FROM "ConnectedAccount" WHERE "playerProfileId" = ? ORDER BY "createdAt"').bind(profile.id).all<Record<string,unknown>>() : {results:[] as Record<string,unknown>[]};
+  const map = new Map((rows.results ?? []).map(row => [String(row.provider),row]));
+  const providers: Record<string,unknown> = {}; const linked: Record<string,unknown>[] = [];
+  for (const provider of ["DISCORD","STEAM","TWITCH","GOOGLE"]) {
+    const row=map.get(provider);
+    const configured=provider==="DISCORD"?Boolean(env.DISCORD_CLIENT_ID&&env.DISCORD_CLIENT_SECRET):provider==="STEAM"?Boolean(env.STEAM_OPENID_REALM||env.BACKEND_PUBLIC_URL):provider==="TWITCH"?Boolean(env.TWITCH_CLIENT_ID&&env.TWITCH_CLIENT_SECRET):Boolean(env.GOOGLE_OAUTH_CLIENT_ID&&env.GOOGLE_OAUTH_CLIENT_SECRET);
+    const item=row?{provider,connected:true,externalUserId:row.externalUserId,username:row.externalUsername??null,displayName:row.externalDisplayName??null,avatarUrl:row.externalAvatarUrl??null,verifiedAt:row.verifiedAt??row.createdAt??null,configured}:{provider,connected:false,externalUserId:null,username:null,displayName:null,avatarUrl:null,verifiedAt:null,configured};
+    providers[provider]=item;if(row)linked.push(item);
+  }
+  return json({linked,providers});
+}
+
 async function getMyProfiles(request: Request, env: Env): Promise<Response> {
   const authenticated = await getAuthenticatedUser(request, env);
   if (authenticated instanceof Response) return authenticated;
@@ -432,11 +491,16 @@ export default {
       }
       if (suffix === "me") {
         if (request.method !== "GET" || kind !== "player") return json({ message: "Method not allowed" }, 405);
-        return json({ statusCode: 501, error: "PLAYER_IDENTITY_NOT_MIGRATED", message: "Unified player identity is being migrated." }, 501);
+        try { return await getUnifiedPlayerIdentity(request, env); } catch { return json({ statusCode: 503, message: "Unified player identity service is unavailable." }, 503); }
       }
       if (request.method !== "POST" && request.method !== "PUT") return json({ message: "Method not allowed" }, 405);
       try { return await profileWrite(request, env, kind, request.method === "PUT"); }
       catch { return json({ statusCode: 503, message: "Profile service is unavailable." }, 503); }
+    }
+
+    if (path === "/api/v1/profile/player/connections" || path === "/api/profile/player/connections") {
+      if (request.method !== "GET") return json({ message: "Method not allowed" }, 405);
+      try { return await listConnectedAccounts(request, env); } catch { return json({ statusCode: 503, message: "Connected accounts are unavailable." }, 503); }
     }
 
     if (path === "/api/v1/profile/me" || path === "/api/profile/me") {

@@ -45,3 +45,8 @@ Create a D1 database named `bractrac`, an R2 bucket named `bractrac-media`, and 
 7. Add parity tests for existing domain rules before removing the NestJS, Prisma, PostgreSQL and Redis runtime dependencies.
 
 Firebase project configuration has been removed from this clone. API-backed compatibility adapters and Firebase dependencies must only be removed after all remaining call sites are migrated and verified.
+
+
+## Unified player identity progress
+
+`GET /api/v1/profile/player/me` now initializes a missing player profile and returns the source response envelope for identity, connected-account provider states, and active team allocation. `GET /api/v1/profile/player/connections` returns the source-compatible `{ linked, providers }` shape. Games played and tournament history are still outstanding, as are team roster expansion and the OAuth initiate/launch/callback/unlink flows. These are explicit parity gaps, not completed features.
