@@ -55,3 +55,6 @@ Firebase project configuration has been removed from this clone. API-backed comp
 ## Connected-account unlink
 
 `DELETE /api/v1/profile/player/connections/:provider` is now implemented for Discord, Steam, Twitch, and Google. It requires the authenticated user, resolves that user's PlayerProfile, returns the source-compatible not-found errors when the profile or provider link is absent, and deletes only that provider link. OAuth initiation, launch, provider callback verification, and mobile/web callback completion remain unported; unlink alone does not make OAuth linking complete.
+
+
+Unified identity team allocation now expands accepted team members into roster entries with player ID, display name, username, avatar, role, and join date, and reports accepted-member counts. This follows the source PlayerIdentityService roster projection. Tournament history and games-played aggregation are still outstanding.

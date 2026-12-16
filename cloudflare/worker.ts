@@ -259,7 +259,20 @@ async function getUnifiedPlayerIdentity(request: Request, env: Env): Promise<Res
   ]);
   const teamMap = new Map<string,Record<string,unknown>>();
   for (const team of [...(owned.results ?? []),...(memberships.results ?? [])]) teamMap.set(String(team.id),team);
-  const activeTeams = Array.from(teamMap.values()).map(team => ({teamId:team.id,name:team.name,tag:team.tag,logo:team.logo ?? null,description:team.description ?? null,status:team.status,role:team.memberRole || (team.ownerPlayerProfileId === profile!.id ? "CAPTAIN" : "PLAYER"),joinedAt:team.memberJoinedAt || team.createdAt || null,memberCount:null,roster:[]}));
+  const teamIds = Array.from(teamMap.keys());
+  const rosterRows = teamIds.length ? await env.DB.prepare(
+    'SELECT tm."teamId", tm."playerProfileId", tm."role", tm."joinedAt", pp."displayName", pp."avatar", u."username", u."photoUrl" FROM "TeamMember" tm JOIN "PlayerProfile" pp ON pp."id" = tm."playerProfileId" JOIN "User" u ON u."id" = pp."userId" WHERE tm."status" = ? AND tm."teamId" IN (' + teamIds.map(() => '?').join(',') + ') ORDER BY tm."createdAt" ASC'
+  ).bind("ACCEPTED",...teamIds).all<Record<string,unknown>>() : {results:[] as Record<string,unknown>[]};
+  const rosterByTeam = new Map<string,Record<string,unknown>[]>();
+  for (const member of rosterRows.results ?? []) {
+    const key = String(member.teamId); const list = rosterByTeam.get(key) ?? [];
+    list.push({playerId:member.playerProfileId,displayName:member.displayName || "Player",username:member.username || null,avatar:member.avatar || member.photoUrl || null,role:member.role,joinedAt:member.joinedAt || null});
+    rosterByTeam.set(key,list);
+  }
+  const activeTeams = Array.from(teamMap.values()).map(team => {
+    const roster = rosterByTeam.get(String(team.id)) ?? [];
+    return {teamId:team.id,name:team.name,tag:team.tag,logo:team.logo ?? null,description:team.description ?? null,status:team.status,role:team.memberRole || (team.ownerPlayerProfileId === profile!.id ? "CAPTAIN" : "PLAYER"),joinedAt:team.memberJoinedAt || team.createdAt || null,memberCount:roster.length,roster};
+  });
   const byProvider = new Map((accounts.results ?? []).map(row => [String(row.provider),row]));
   const providers: Record<string,unknown> = {};
   const linked: Record<string,unknown>[] = [];
