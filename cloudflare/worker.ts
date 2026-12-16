@@ -244,6 +244,147 @@ async function getMyProfiles(request: Request, env: Env): Promise<Response> {
   return json({ player: player ?? null, organizer: organizer ?? null, official: official ?? null });
 }
 
+
+type JsonRecord = Record<string, unknown>;
+
+async function readBody(request: Request): Promise<JsonRecord | Response> {
+  try {
+    const value: unknown = await request.json();
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      return json({ statusCode: 400, message: "Request body must be a JSON object." }, 400);
+    }
+    return value as JsonRecord;
+  } catch {
+    return json({ statusCode: 400, message: "Invalid JSON request body." }, 400);
+  }
+}
+
+function cleanOptionalString(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  return typeof value === "string" ? value.trim() || null : undefined;
+}
+
+function validAvatar(value: unknown): string | null | Response {
+  const avatar = cleanOptionalString(value);
+  if (avatar === undefined || avatar === null) return avatar ?? null;
+  if (avatar.length > 2048) return json({ statusCode: 400, message: "Avatar URL must be 2048 characters or fewer." }, 400);
+  try {
+    const parsed = new URL(avatar);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return json({ statusCode: 400, message: "Avatar URL must use https:// or http://." }, 400);
+    }
+    return parsed.toString();
+  } catch {
+    return json({ statusCode: 400, message: "Invalid avatar URL format." }, 400);
+  }
+}
+
+async function profileWrite(request: Request, env: Env, kind: "player" | "organizer" | "official", update: boolean): Promise<Response> {
+  const user = await getAuthenticatedUser(request, env);
+  if (user instanceof Response) return user;
+  const body = await readBody(request);
+  if (body instanceof Response) return body;
+  const userId = String(user.id);
+  const table = kind === "player" ? "PlayerProfile" : kind === "organizer" ? "OrganizerProfile" : "OfficialProfile";
+  const existing = await env.DB.prepare(`SELECT * FROM "${table}" WHERE "userId" = ? LIMIT 1`).bind(userId).first<Record<string, unknown>>();
+  if (update && !existing) return json({ statusCode: 404, message: `${kind[0].toUpperCase() + kind.slice(1)} profile does not exist. Please create one first.` }, 404);
+  if (!update && existing) return json({ statusCode: 409, message: `${kind[0].toUpperCase() + kind.slice(1)} profile already exists for this user` }, 409);
+
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  if (kind === "player") {
+    if (!update && (typeof body.displayName !== "string" || !body.displayName.trim())) return json({ statusCode: 400, message: "displayName is required." }, 400);
+    let avatar: string | null | undefined;
+    if (body.avatar !== undefined) {
+      const result = validAvatar(body.avatar);
+      if (result instanceof Response) return result;
+      avatar = result;
+    }
+    const fields = ["displayName", "avatar", "country", "state", "city", "bio", "favoriteGames", "preferredPlatforms", "visibility"] as const;
+    const values: Record<string, unknown> = {};
+    for (const field of fields) {
+      if (field === "avatar") { if (avatar !== undefined) values.avatar = avatar; continue; }
+      if (body[field] !== undefined) values[field] = body[field];
+    }
+    if (!update) {
+      values.avatar ??= null; values.country ??= null; values.state ??= null; values.city ??= null; values.bio ??= null;
+      values.favoriteGames ??= []; values.preferredPlatforms ??= []; values.visibility ??= "PUBLIC";
+      if (!Array.isArray(values.favoriteGames) || !values.favoriteGames.every((v) => typeof v === "string")) return json({ statusCode: 400, message: "favoriteGames must be an array of strings." }, 400);
+      if (!Array.isArray(values.preferredPlatforms) || !values.preferredPlatforms.every((v) => typeof v === "string")) return json({ statusCode: 400, message: "preferredPlatforms must be an array of strings." }, 400);
+      if (!["PUBLIC", "PRIVATE"].includes(String(values.visibility))) return json({ statusCode: 400, message: "Invalid profile visibility." }, 400);
+      await env.DB.prepare(`INSERT INTO "PlayerProfile" ("id","userId","displayName","avatar","country","state","city","bio","favoriteGames","preferredPlatforms","visibility","createdAt","updatedAt") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(id,userId,values.displayName,values.avatar,values.country,values.state,values.city,values.bio,JSON.stringify(values.favoriteGames),JSON.stringify(values.preferredPlatforms),values.visibility,now,now).run();
+    } else {
+      const merged = { ...existing, ...values };
+      if (merged.favoriteGames !== undefined && !Array.isArray(merged.favoriteGames)) return json({ statusCode: 400, message: "favoriteGames must be an array." }, 400);
+      if (merged.preferredPlatforms !== undefined && !Array.isArray(merged.preferredPlatforms)) return json({ statusCode: 400, message: "preferredPlatforms must be an array." }, 400);
+      const allowed = Object.keys(values).filter((key) => fields.includes(key as typeof fields[number]));
+      if (allowed.length) {
+        const sets = allowed.map((key) => `"${key}" = ?`).join(", ");
+        const binds = allowed.map((key) => Array.isArray(values[key]) ? JSON.stringify(values[key]) : values[key]);
+        await env.DB.prepare(`UPDATE "PlayerProfile" SET ${sets}, "updatedAt" = ? WHERE "userId" = ?`).bind(...binds,now,userId).run();
+      }
+    }
+    if (body.avatar !== undefined) await env.DB.prepare('UPDATE "User" SET "photoUrl" = ?, "updatedAt" = ? WHERE "id" = ?').bind(avatar ?? null,now,userId).run();
+  } else if (kind === "organizer") {
+    if (!update && (typeof body.organizationName !== "string" || !body.organizationName.trim())) return json({ statusCode: 400, message: "organizationName is required." }, 400);
+    const fields = ["organizationName","organizationLogo","website","description"];
+    const values = fields.filter((key) => body[key] !== undefined);
+    if (!update) {
+      await env.DB.prepare('INSERT INTO "OrganizerProfile" ("id","userId","organizationName","organizationLogo","website","description","createdAt","updatedAt") VALUES (?,?,?,?,?,?,?,?)')
+        .bind(id,userId,String(body.organizationName).trim(),cleanOptionalString(body.organizationLogo) ?? null,cleanOptionalString(body.website) ?? null,cleanOptionalString(body.description) ?? null,now,now).run();
+      await env.DB.prepare('UPDATE "User" SET "role" = CASE WHEN "role" = \'PLAYER\' THEN \'ORGANIZER\' ELSE "role" END, "updatedAt" = ? WHERE "id" = ?').bind(now,userId).run();
+    } else if (values.length) {
+      const sets = values.map((key) => `"${key}" = ?`).join(", ");
+      await env.DB.prepare(`UPDATE "OrganizerProfile" SET ${sets}, "updatedAt" = ? WHERE "userId" = ?`)
+        .bind(...values.map((key) => cleanOptionalString(body[key])),now,userId).run();
+    }
+  } else {
+    const fields = ["certification","experience","bio"];
+    const values = fields.filter((key) => body[key] !== undefined);
+    if (!update) {
+      await env.DB.prepare('INSERT INTO "OfficialProfile" ("id","userId","certification","experience","bio","createdAt","updatedAt") VALUES (?,?,?,?,?,?,?)')
+        .bind(id,userId,cleanOptionalString(body.certification) ?? null,cleanOptionalString(body.experience) ?? null,cleanOptionalString(body.bio) ?? null,now,now).run();
+    } else if (values.length) {
+      const sets = values.map((key) => `"${key}" = ?`).join(", ");
+      await env.DB.prepare(`UPDATE "OfficialProfile" SET ${sets}, "updatedAt" = ? WHERE "userId" = ?`)
+        .bind(...values.map((key) => cleanOptionalString(body[key])),now,userId).run();
+    }
+  }
+  const saved = await env.DB.prepare(`SELECT * FROM "${table}" WHERE "userId" = ? LIMIT 1`).bind(userId).first<Record<string, unknown>>();
+  if (kind === "player" && saved) {
+    saved.favoriteGames = parseJsonArray(saved.favoriteGames);
+    saved.preferredPlatforms = parseJsonArray(saved.preferredPlatforms);
+  }
+  return json(saved, update ? 200 : 201);
+}
+
+async function getPublicProfile(env: Env, kind: "player" | "organizer", key: string): Promise<Response> {
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key);
+  const table = kind === "player" ? "PlayerProfile" : "OrganizerProfile";
+  const where = kind === "player"
+    ? (isUuid ? 'p."id" = ? OR p."userId" = ?' : 'lower(u."username") = lower(?) OR lower(u."bcid") = lower(?)')
+    : (isUuid ? 'p."id" = ? OR p."userId" = ?' : 'lower(p."organizationName") = lower(?)');
+  const binds = isUuid ? [key,key] : kind === "player" ? [key,key] : [key];
+  const row = await env.DB.prepare(`SELECT p.*, u."id" AS "publicUserId", u."displayName" AS "userDisplayName", u."username", u."bcid", u."photoUrl", u."status" FROM "${table}" p JOIN "User" u ON u."id" = p."userId" WHERE ${where} LIMIT 1`).bind(...binds).first<Record<string, unknown>>();
+  if (!row) return json({ statusCode: 404, message: `${kind[0].toUpperCase()+kind.slice(1)} profile not found.` },404);
+  if (kind === "player") {
+    const isPublic = row.visibility === "PUBLIC";
+    row.favoriteGames = isPublic ? parseJsonArray(row.favoriteGames) : [];
+    row.preferredPlatforms = isPublic ? parseJsonArray(row.preferredPlatforms) : [];
+    for (const field of ["country","state","city","bio"]) if (!isPublic) row[field] = null;
+    row.user = { id: row.publicUserId, displayName: row.displayName || row.userDisplayName, username: row.username, ...(isPublic ? { bcid: row.bcid } : {}), photoUrl: row.photoUrl, status: row.status };
+  } else {
+    row.user = { id: row.publicUserId, displayName: row.userDisplayName, photoUrl: row.photoUrl };
+  }
+  delete row.publicUserId; delete row.userDisplayName; delete row.username; delete row.bcid; delete row.photoUrl; delete row.status;
+  const base = env.FRONTEND_URL || env.APP_BASE_URL || new URL("https://bractrac.app").origin;
+  const slug = kind === "player" ? String(row.user?.username || row.id) : String(row.organizationName).toLowerCase().replace(/\s+/g,"-");
+  const canonicalUrl = `${base.replace(/\/+$/,"")}/${kind === "player" ? "players" : "organizers"}/${slug}`;
+  return json({ ...row, slug, canonicalUrl, shareUrl: canonicalUrl });
+}
+
 async function health(env: Env): Promise<Response> {
   try {
     const db = await env.DB.prepare(
@@ -275,6 +416,25 @@ export default {
     if (path === "/api/health" || path === "/api/v1/health") {
       if (request.method !== "GET") return json({ message: "Method not allowed" }, 405);
       return health(env);
+    }
+
+
+    const profileRoute = path.match(/^\/api\/(?:v1\/)?profile\/(player|organizer|official)(?:\/(me|public\/([^/]+)))?$/);
+    if (profileRoute) {
+      const kind = profileRoute[1] as "player" | "organizer" | "official";
+      const suffix = profileRoute[2] || "";
+      if (suffix.startsWith("public/")) {
+        if (request.method !== "GET" || kind === "official") return json({ message: "Method not allowed" }, 405);
+        try { return await getPublicProfile(env, kind, profileRoute[3]); }
+        catch { return json({ statusCode: 503, message: "Public profile service is unavailable." }, 503); }
+      }
+      if (suffix === "me") {
+        if (request.method !== "GET" || kind !== "player") return json({ message: "Method not allowed" }, 405);
+        return json({ statusCode: 501, error: "PLAYER_IDENTITY_NOT_MIGRATED", message: "Unified player identity is being migrated." }, 501);
+      }
+      if (request.method !== "POST" && request.method !== "PUT") return json({ message: "Method not allowed" }, 405);
+      try { return await profileWrite(request, env, kind, request.method === "PUT"); }
+      catch { return json({ statusCode: 503, message: "Profile service is unavailable." }, 503); }
     }
 
     if (path === "/api/v1/profile/me" || path === "/api/profile/me") {
