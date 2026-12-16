@@ -163,7 +163,7 @@ function decodeBase64Url(value: string): Uint8Array {
 function encodeBase64Url(value: Uint8Array): string {
   let binary = "";
   for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 interface NativeTokenPayload {
@@ -210,7 +210,7 @@ async function getAuthenticatedUser(request: Request, env: Env): Promise<Record<
     return json({ statusCode: 503, message: "Authentication is not configured on this deployment." }, 503);
   }
   const authorization = request.headers.get("authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return json({ statusCode: 401, message: "Authentication required." }, 401);
   const payload = await verifyNativeJwt(match[1], env.JWT_SECRET);
   if (!payload) return json({ statusCode: 401, message: "Invalid or expired access token." }, 401);
