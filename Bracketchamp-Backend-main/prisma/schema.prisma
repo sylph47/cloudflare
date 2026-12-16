@@ -1,0 +1,1230 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Dummy {
+  id        Int      @id @default(autoincrement())
+  createdAt DateTime @default(now())
+}
+
+enum Role {
+  PLAYER
+  ORGANIZER
+  OFFICIAL
+  ADMIN
+}
+
+enum Status {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+model User {
+  id               String            @id @default(uuid()) @db.Uuid
+  firebaseUid      String?           @unique
+  bcid             String?           @unique
+  username         String?           @unique
+  email            String            @unique
+  passwordHash     String?
+  isEmailVerified  Boolean           @default(false)
+  displayName      String
+  photoUrl         String?
+  phoneNumber      String?
+  role             Role              @default(PLAYER)
+  status           Status            @default(ACTIVE)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  lastLoginAt      DateTime          @default(now())
+  playerProfile    PlayerProfile?
+  organizerProfile OrganizerProfile?
+  officialProfile  OfficialProfile?
+  notifications          Notification[]
+  notificationPreferences NotificationPreference[]
+  auditLogs              AuditLog[]
+  apiKeys                ApiKey[]
+  reviewedScoreSubmissions MatchScoreSubmission[] @relation("ReviewedScoreSubmissions")
+  tournamentOfficials    TournamentOfficial[]
+  sentOfficialInvitations OfficialInvitation[] @relation("SentOfficialInvitations")
+  acceptedOfficialInvitations OfficialInvitation[] @relation("AcceptedOfficialInvitations")
+}
+
+enum Visibility {
+  PUBLIC
+  PRIVATE
+}
+
+model PlayerProfile {
+  id                 String         @id @default(uuid()) @db.Uuid
+  userId             String         @unique @db.Uuid
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName        String
+  avatar             String?
+  country            String?
+  state              String?
+  city               String?
+  bio                String?
+  favoriteGames      String[]
+  preferredPlatforms String[]
+  isVerified         Boolean        @default(false)
+  visibility         Visibility     @default(PUBLIC)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  registrations      Registration[]
+  ownedTeams         Team[]         @relation("TeamOwner")
+  memberships        TeamMember[]
+  connectedAccounts  ConnectedAccount[]
+  oauthLinkSessions  OAuthLinkSession[]
+  playedGames        PlayerPlayedGame[]
+}
+
+model OrganizerProfile {
+  id               String       @id @default(uuid()) @db.Uuid
+  userId           String       @unique @db.Uuid
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationName String
+  organizationLogo String?
+  website          String?
+  description      String?
+  verified         Boolean      @default(false)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  tournaments      Tournament[]
+}
+
+model OfficialProfile {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @unique @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  certification String?
+  experience    String?
+  bio           String?
+  verified      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+enum TournamentStatus {
+  DRAFT
+  PUBLISHED
+  REGISTRATION_OPEN
+  REGISTRATION_CLOSED
+  LIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum TournamentVisibility {
+  PUBLIC
+  PRIVATE
+  UNLISTED
+}
+
+enum TournamentType {
+  SOLO
+  TEAM
+}
+
+enum TournamentFormat {
+  SINGLE_ELIMINATION
+  DOUBLE_ELIMINATION
+  SWISS
+  ROUND_ROBIN
+  BATTLE_ROYALE
+  MULTI_STAGE
+  GROUP_STAGE_PLAYOFFS
+}
+
+model Tournament {
+  id                 String               @id @default(uuid()) @db.Uuid
+  organizerProfileId String               @db.Uuid
+  organizerProfile   OrganizerProfile     @relation(fields: [organizerProfileId], references: [id], onDelete: Cascade)
+  name               String
+  slug               String               @unique
+  description        String?
+  gameTitle          String
+  bannerImage        String?
+  logoImage          String?
+  status             TournamentStatus     @default(DRAFT)
+  visibility         TournamentVisibility @default(PUBLIC)
+  format             TournamentFormat     @default(SINGLE_ELIMINATION)
+  type               TournamentType       @default(SOLO)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  publishedAt        DateTime?
+  archivedAt         DateTime?
+
+  settings           TournamentSettings?
+  branding           TournamentBranding?
+  metadata           TournamentMetadata?
+  stages             TournamentStage[]
+  registrations      Registration[]
+  ruleSet            TournamentRuleSet?
+  groups             TournamentGroup[]
+  venues             Venue[]
+  championRegistrationId String?              @db.Uuid
+  currentStageId         String?              @db.Uuid
+  notifications          Notification[]
+  championRegistration   Registration?        @relation("TournamentChampion", fields: [championRegistrationId], references: [id], onDelete: SetNull)
+  auditLogs              AuditLog[]
+  apiKeys                ApiKey[]
+  webhooks               Webhook[]
+  officials              TournamentOfficial[]
+  officialInvitations    OfficialInvitation[]
+  brackets               Bracket[]
+
+  @@index([organizerProfileId])
+  @@index([championRegistrationId])
+  @@index([currentStageId])
+}
+
+model TournamentSettings {
+  tournamentId          String     @id @db.Uuid
+  tournament            Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  maxParticipants       Int?
+  minParticipants       Int        @default(2)
+  allowTeams            Boolean    @default(false)
+  allowSoloPlayers      Boolean    @default(true)
+  checkInRequired       Boolean    @default(false)
+  allowLateRegistration Boolean    @default(false)
+  registrationStart     DateTime?
+  registrationEnd       DateTime?
+  tournamentStart       DateTime?
+  tournamentEnd         DateTime?
+  timezone              String     @default("UTC")
+}
+
+enum StageConfigStatus {
+  PENDING_CONFIG
+  CONFIGURED
+}
+
+enum StageParticipantSource {
+  REGISTRATION_POOL
+  PREVIOUS_STAGE
+  MANUAL
+}
+
+enum StageQualificationRule {
+  TOP_OVERALL
+  TOP_PER_GROUP
+  TOP_PERCENTAGE
+  CUSTOM
+}
+
+enum StageSeedingOption {
+  PRESERVE
+  RESEED
+  RANDOM
+  CROSS_GROUP
+}
+
+enum StageParticipantStatus {
+  ACTIVE
+  QUALIFIED
+  ELIMINATED
+  WITHDRAWN
+}
+
+model TournamentStage {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  tournamentId       String                  @db.Uuid
+  tournament         Tournament              @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  name               String
+  order              Int
+  format             TournamentFormat
+  status             TournamentStatus        @default(DRAFT)
+  configStatus       StageConfigStatus       @default(PENDING_CONFIG)
+  participantSource  StageParticipantSource  @default(REGISTRATION_POOL)
+  qualificationRule  StageQualificationRule?
+  qualificationCount Int?
+  qualifiersPerGroup Int?
+  seedingOption      StageSeedingOption      @default(PRESERVE)
+  stageOptions       Json?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @default(now()) @updatedAt
+
+  ruleSet             TournamentStageRuleSet?
+  bracket             Bracket?
+  groups              TournamentGroup[]
+  matches             BracketMatch[]
+  participants        TournamentStageParticipant[] @relation("StageParticipants")
+  fedParticipants     TournamentStageParticipant[] @relation("StageSourceParticipants")
+  swissRounds         SwissRound[]
+  swissStandings      SwissStanding[]
+  pairingHistories    PairingHistory[]
+  roundRobinRounds    RoundRobinRound[]
+  roundRobinStandings RoundRobinStanding[]
+
+  @@index([tournamentId])
+  @@index([tournamentId, order])
+  @@index([configStatus])
+}
+
+model TournamentBranding {
+  tournamentId   String     @id @db.Uuid
+  tournament     Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  primaryColor   String?
+  secondaryColor String?
+  accentColor    String?
+  theme          String?
+}
+
+model TournamentMetadata {
+  tournamentId String     @id @db.Uuid
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  rules        String?
+  prizePool    String?
+  venue        String?
+  streamUrl    String?
+  discordUrl   String?
+  website      String?
+}
+
+enum ParticipantType {
+  PLAYER
+  TEAM
+}
+
+enum RegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WAITLISTED
+  WITHDRAWN
+}
+
+enum CheckInStatus {
+  NOT_OPEN
+  OPEN
+  CHECKED_IN
+  MISSED
+  AUTO_CHECKED_IN
+}
+
+model Registration {
+  id              String             @id @default(uuid()) @db.Uuid
+  tournamentId    String             @db.Uuid
+  tournament      Tournament         @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  participantType ParticipantType
+  playerProfileId String?            @db.Uuid
+  playerProfile   PlayerProfile?     @relation(fields: [playerProfileId], references: [id], onDelete: Cascade)
+  teamId          String?            @db.Uuid
+  status          RegistrationStatus @default(PENDING)
+  checkInStatus   CheckInStatus      @default(NOT_OPEN)
+  seed            Int?
+  approvedBy      String?            @db.Uuid
+  approvedAt      DateTime?
+  checkedInAt     DateTime?
+  notes           String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  playerOneMatches BracketMatch[] @relation("PlayerOneMatch")
+  playerTwoMatches BracketMatch[] @relation("PlayerTwoMatch")
+  wonMatches       BracketMatch[] @relation("WinnerMatch")
+  championedTournaments Tournament[] @relation("TournamentChampion")
+  disputes         MatchDispute[]
+  scoreSubmissions MatchScoreSubmission[]
+
+  swissStandings      SwissStanding[]
+  roundRobinStandings RoundRobinStanding[]
+  pairingOne          PairingHistory[] @relation("PairingHistoryPlayerOne")
+  pairingTwo          PairingHistory[] @relation("PairingHistoryPlayerTwo")
+  groupParticipants   GroupParticipant[]
+  stageParticipations TournamentStageParticipant[]
+
+  @@index([tournamentId])
+  @@index([playerProfileId])
+  @@index([tournamentId, playerProfileId])
+  @@index([tournamentId, teamId])
+}
+
+enum TeamStatus {
+  ACTIVE
+  INACTIVE
+  DISBANDED
+}
+
+enum TeamMemberRole {
+  CAPTAIN
+  CO_CAPTAIN
+  PLAYER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REMOVED
+}
+
+model Team {
+  id                   String             @id @default(uuid()) @db.Uuid
+  ownerPlayerProfileId String             @db.Uuid
+  ownerPlayerProfile   PlayerProfile      @relation("TeamOwner", fields: [ownerPlayerProfileId], references: [id], onDelete: Cascade)
+  name                 String             @unique
+  tag                  String             @unique
+  logo                 String?
+  description          String?
+  status               TeamStatus         @default(ACTIVE)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  members              TeamMember[]
+
+  @@index([ownerPlayerProfileId])
+}
+
+model TeamMember {
+  id              String           @id @default(uuid()) @db.Uuid
+  teamId          String           @db.Uuid
+  team            Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  playerProfileId String           @db.Uuid
+  playerProfile   PlayerProfile    @relation(fields: [playerProfileId], references: [id], onDelete: Cascade)
+  role            TeamMemberRole
+  status          InvitationStatus @default(PENDING)
+  joinedAt        DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([teamId, playerProfileId])
+  @@index([teamId])
+  @@index([playerProfileId])
+}
+
+enum MatchFormat {
+  BO1
+  BO2
+  BO3
+  BO5
+  BO7
+}
+
+enum MatchOutcomeType {
+  NORMAL
+  DRAW
+  TIE
+  NO_RESULT
+  FORFEIT
+  WALKOVER
+  BYE
+}
+
+enum SeedingMethod {
+  RANDOM
+  MANUAL
+  RANKING
+  REGISTRATION_ORDER
+}
+
+enum ScoreReporting {
+  PLAYER_ONLY
+  CAPTAIN_ONLY
+  OFFICIAL_ONLY
+  ORGANIZER_ONLY
+  BOTH_PLAYERS
+}
+
+enum ByePlacement {
+  TOP_SEED
+  BOTTOM_SEED
+  RANDOM
+}
+
+enum TiebreakMethod {
+  NONE
+  BUCHHOLZ
+  SONNEBORN_BERGER
+  HEAD_TO_HEAD
+}
+
+model TournamentRuleSet {
+  id                         String         @id @default(uuid()) @db.Uuid
+  tournamentId               String         @unique @db.Uuid
+  tournament                 Tournament     @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  matchFormat                MatchFormat    @default(BO1)
+  seedingMethod              SeedingMethod  @default(RANDOM)
+  scoreReporting             ScoreReporting @default(BOTH_PLAYERS)
+  byePlacement               ByePlacement   @default(TOP_SEED)
+  tiebreakMethod             TiebreakMethod @default(NONE)
+
+  allowDraws                 Boolean        @default(false)
+  allowRematches             Boolean        @default(false)
+  allowThirdPlaceMatch       Boolean        @default(false)
+
+  checkInRequired            Boolean        @default(false)
+  autoAdvanceOnForfeit       Boolean        @default(true)
+
+  disputeWindowMinutes       Int            @default(15)
+  maxTimeoutMinutes          Int            @default(10)
+
+  requireScreenshotEvidence  Boolean        @default(false)
+  requireOfficialApproval    Boolean        @default(false)
+
+  grandFinalResetEnabled     Boolean        @default(true)
+
+  swissRounds                Int            @default(5)
+  swissByePoints             Float          @default(1.0)
+  swissWinPoints             Float          @default(1.0)
+  swissDrawPoints            Float          @default(0.5)
+  swissLossPoints            Float          @default(0.0)
+  swissPairingMethod         SwissPairingMethod @default(DUTCH)
+
+  roundRobinType             RoundRobinType @default(SINGLE)
+  rrWinPoints                Float          @default(3.0)
+  rrDrawPoints               Float          @default(1.0)
+  rrLossPoints               Float          @default(0.0)
+  rrHomeAway                 Boolean        @default(false)
+
+  groupCount                 Int?
+  qualifiersPerGroup         Int?
+  playoffFormat              TournamentFormat?
+
+  createdAt                  DateTime       @default(now())
+  updatedAt                  DateTime       @updatedAt
+
+  @@index([tournamentId])
+}
+
+model TournamentStageRuleSet {
+  id                         String             @id @default(uuid()) @db.Uuid
+  stageId                    String             @unique @db.Uuid
+  stage                      TournamentStage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  matchFormat                MatchFormat        @default(BO1)
+  seedingMethod              SeedingMethod      @default(RANDOM)
+  scoreReporting             ScoreReporting     @default(BOTH_PLAYERS)
+  byePlacement               ByePlacement       @default(TOP_SEED)
+  tiebreakMethod             TiebreakMethod     @default(NONE)
+
+  allowDraws                 Boolean            @default(false)
+  allowRematches             Boolean            @default(false)
+  allowThirdPlaceMatch       Boolean            @default(false)
+
+  checkInRequired            Boolean            @default(false)
+  autoAdvanceOnForfeit       Boolean            @default(true)
+
+  disputeWindowMinutes       Int                @default(15)
+  maxTimeoutMinutes          Int                @default(10)
+
+  requireScreenshotEvidence  Boolean            @default(false)
+  requireOfficialApproval    Boolean            @default(false)
+
+  grandFinalResetEnabled     Boolean            @default(true)
+
+  swissRounds                Int                @default(5)
+  swissByePoints             Float              @default(1.0)
+  swissWinPoints             Float              @default(1.0)
+  swissDrawPoints            Float              @default(0.5)
+  swissLossPoints            Float              @default(0.0)
+  swissPairingMethod         SwissPairingMethod @default(DUTCH)
+
+  roundRobinType             RoundRobinType     @default(SINGLE)
+  rrWinPoints                Float              @default(3.0)
+  rrDrawPoints               Float              @default(1.0)
+  rrLossPoints               Float              @default(0.0)
+  rrHomeAway                 Boolean            @default(false)
+
+  groupCount                 Int?
+  qualifiersPerGroup         Int?
+  playoffFormat              TournamentFormat?
+
+  createdAt                  DateTime           @default(now())
+  updatedAt                  DateTime           @updatedAt
+
+  @@index([stageId])
+}
+
+model TournamentStageParticipant {
+  id             String                 @id @default(uuid()) @db.Uuid
+  stageId        String                 @db.Uuid
+  stage          TournamentStage        @relation("StageParticipants", fields: [stageId], references: [id], onDelete: Cascade)
+  registrationId String                 @db.Uuid
+  registration   Registration           @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  sourceStageId  String?                @db.Uuid
+  sourceStage    TournamentStage?       @relation("StageSourceParticipants", fields: [sourceStageId], references: [id], onDelete: SetNull)
+  sourceRank     Int?
+  seed           Int?
+  status         StageParticipantStatus @default(ACTIVE)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@unique([stageId, registrationId])
+  @@index([stageId])
+  @@index([registrationId])
+  @@index([sourceStageId])
+}
+
+enum BracketStatus {
+  DRAFT
+  GENERATED
+  LIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum MatchStatus {
+  PENDING
+  READY
+  LIVE
+  COMPLETED
+  BYE
+}
+
+enum NextMatchSlot {
+  PLAYER_ONE
+  PLAYER_TWO
+}
+
+enum BracketSide {
+  WINNERS
+  LOSERS
+  GRAND_FINAL
+}
+
+model Bracket {
+  id                   String           @id @default(uuid()) @db.Uuid
+  tournamentId         String           @db.Uuid
+  tournament           Tournament       @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  stageId              String?          @unique @db.Uuid
+  stage                TournamentStage? @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  status               BracketStatus    @default(DRAFT)
+  totalRounds          Int
+  generatedAt          DateTime         @default(now())
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  matches              BracketMatch[]
+
+  @@index([tournamentId])
+  @@index([stageId])
+}
+
+model BracketMatch {
+  id                      String           @id @default(uuid()) @db.Uuid
+  bracketId               String?          @db.Uuid
+  bracket                 Bracket?         @relation(fields: [bracketId], references: [id], onDelete: Cascade)
+  stageId                 String?          @db.Uuid
+  stage                   TournamentStage? @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  swissRoundId            String?          @db.Uuid
+  swissRound              SwissRound?      @relation(fields: [swissRoundId], references: [id], onDelete: Cascade)
+  roundRobinRoundId       String?          @db.Uuid
+  roundRobinRound         RoundRobinRound? @relation(fields: [roundRobinRoundId], references: [id], onDelete: Cascade)
+  groupId                 String?          @db.Uuid
+  group                   TournamentGroup? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  round                   Int
+  matchNumber             Int
+  matchFormat             MatchFormat?
+  outcomeType             MatchOutcomeType @default(NORMAL)
+  playerOneRegistrationId String?          @db.Uuid
+  playerOneRegistration   Registration?    @relation("PlayerOneMatch", fields: [playerOneRegistrationId], references: [id], onDelete: SetNull)
+  playerTwoRegistrationId String?          @db.Uuid
+  playerTwoRegistration   Registration?    @relation("PlayerTwoMatch", fields: [playerTwoRegistrationId], references: [id], onDelete: SetNull)
+  seedOne                 Int?
+  seedTwo                 Int?
+  winnerRegistrationId    String?          @db.Uuid
+  winnerRegistration      Registration?    @relation("WinnerMatch", fields: [winnerRegistrationId], references: [id], onDelete: SetNull)
+  nextMatchId             String?          @db.Uuid
+  nextMatchSlot           NextMatchSlot?
+  loserNextMatchId        String?          @db.Uuid
+  loserNextMatchSlot      NextMatchSlot?
+  bracketSide             BracketSide      @default(WINNERS)
+  status                  MatchStatus      @default(PENDING)
+  isBye                   Boolean          @default(false)
+  isGrandFinalReset       Boolean          @default(false)
+  isNeutral               Boolean          @default(false)
+  scheduledTime           DateTime?
+  completedAt             DateTime?
+  playerOneScore          Int              @default(0)
+  playerTwoScore          Int              @default(0)
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+  disputes                MatchDispute[]
+  scoreSubmissions        MatchScoreSubmission[]
+  schedules               MatchSchedule[]
+  notifications           Notification[]
+  auditLogs               AuditLog[]
+  officialAssignments     MatchOfficialAssignment[]
+
+  @@index([bracketId])
+  @@index([stageId])
+  @@index([swissRoundId])
+  @@index([roundRobinRoundId])
+  @@index([groupId])
+  @@index([playerOneRegistrationId])
+  @@index([playerTwoRegistrationId])
+  @@index([winnerRegistrationId])
+}
+
+enum SwissRoundStatus {
+  PENDING
+  LIVE
+  COMPLETED
+}
+
+enum SwissPairingMethod {
+  DUTCH
+  FIDE
+  RANDOM
+}
+
+enum RoundRobinType {
+  SINGLE
+  DOUBLE
+}
+
+enum RoundRobinRoundStatus {
+  PENDING
+  LIVE
+  COMPLETED
+}
+
+model RoundRobinRound {
+  id           String                 @id @default(uuid()) @db.Uuid
+  stageId      String                 @db.Uuid
+  stage        TournamentStage        @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  roundNumber  Int
+  status       RoundRobinRoundStatus  @default(PENDING)
+  createdAt    DateTime               @default(now())
+  completedAt  DateTime?
+
+  matches      BracketMatch[]
+
+  @@unique([stageId, roundNumber])
+  @@index([stageId])
+}
+
+model RoundRobinStanding {
+  id              String          @id @default(uuid()) @db.Uuid
+  stageId         String          @db.Uuid
+  stage           TournamentStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  registrationId  String          @db.Uuid
+  registration    Registration    @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  groupId         String?         @db.Uuid
+  group           TournamentGroup? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  gamesPlayed     Int             @default(0)
+  wins            Int             @default(0)
+  losses          Int             @default(0)
+  draws           Int             @default(0)
+  points          Float           @default(0.0)
+  pointsFor       Int             @default(0)
+  pointsAgainst   Int             @default(0)
+  scoreDifference Int             @default(0)
+  winPercentage   Float           @default(0.0)
+  currentRank     Int             @default(1)
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@unique([stageId, registrationId])
+  @@index([stageId])
+  @@index([registrationId])
+  @@index([groupId])
+}
+
+model SwissRound {
+  id           String           @id @default(uuid()) @db.Uuid
+  stageId      String           @db.Uuid
+  stage        TournamentStage  @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  roundNumber  Int
+  status       SwissRoundStatus @default(PENDING)
+  createdAt    DateTime         @default(now())
+  completedAt  DateTime?
+
+  matches      BracketMatch[]
+
+  @@unique([stageId, roundNumber])
+  @@index([stageId])
+}
+
+model SwissStanding {
+  id             String          @id @default(uuid()) @db.Uuid
+  stageId        String          @db.Uuid
+  stage          TournamentStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  registrationId String          @db.Uuid
+  registration   Registration    @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+
+  wins           Int             @default(0)
+  losses         Int             @default(0)
+  draws          Int             @default(0)
+  points         Float           @default(0.0)
+  buchholz       Float           @default(0.0)
+  medianBuchholz Float           @default(0.0)
+  sonnebornBerger Float          @default(0.0)
+  currentRank    Int             @default(1)
+  scoreGroup     Float           @default(0.0)
+
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([stageId, registrationId])
+  @@index([stageId])
+  @@index([registrationId])
+}
+
+model PairingHistory {
+  id             String          @id @default(uuid()) @db.Uuid
+  stageId        String          @db.Uuid
+  stage          TournamentStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  playerOneId    String          @db.Uuid
+  playerOne      Registration    @relation("PairingHistoryPlayerOne", fields: [playerOneId], references: [id], onDelete: Cascade)
+  playerTwoId    String?         @db.Uuid
+  playerTwo      Registration?   @relation("PairingHistoryPlayerTwo", fields: [playerTwoId], references: [id], onDelete: Cascade)
+  roundNumber    Int
+  winnerId       String?         @db.Uuid
+  isBye          Boolean         @default(false)
+  standingsProcessedAt DateTime?
+
+  createdAt      DateTime        @default(now())
+
+  @@unique([stageId, playerOneId, playerTwoId])
+  @@index([stageId])
+  @@index([playerOneId])
+  @@index([playerTwoId])
+}
+
+model TournamentGroup {
+  id           String             @id @default(uuid()) @db.Uuid
+  tournamentId String             @db.Uuid
+  tournament   Tournament         @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  stageId      String?            @db.Uuid
+  stage        TournamentStage?   @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  name         String
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  participants GroupParticipant[]
+  matches      BracketMatch[]
+  standings    RoundRobinStanding[]
+
+  @@index([tournamentId])
+  @@index([tournamentId, name])
+  @@index([stageId])
+}
+
+model GroupParticipant {
+  id             String          @id @default(uuid()) @db.Uuid
+  groupId        String          @db.Uuid
+  group          TournamentGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  registrationId String          @db.Uuid
+  registration   Registration    @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([groupId, registrationId])
+  @@index([groupId])
+  @@index([registrationId])
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  REJECTED
+}
+
+model MatchDispute {
+  id              String        @id @default(uuid()) @db.Uuid
+  matchId         String        @db.Uuid
+  match           BracketMatch  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  registrationId  String        @db.Uuid
+  registration    Registration  @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  reason          String
+  evidenceUrls    String[]
+  status          DisputeStatus @default(OPEN)
+  resolutionNotes String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([matchId])
+  @@index([registrationId])
+}
+
+enum ScoreSubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model MatchScoreSubmission {
+  id                      String                @id @default(uuid()) @db.Uuid
+  matchId                 String                @db.Uuid
+  match                   BracketMatch          @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  submitterRegistrationId String                @db.Uuid
+  submitterRegistration   Registration          @relation(fields: [submitterRegistrationId], references: [id], onDelete: Cascade)
+  playerOneScore          Int
+  playerTwoScore          Int
+  winnerAOrB              String?
+  outcomeType             MatchOutcomeType      @default(NORMAL)
+  structuredResult        Json?
+  screenshotUrl           String?
+  notes                   String?
+  status                  ScoreSubmissionStatus @default(PENDING)
+  rejectionReason         String?
+  reviewedAt              DateTime?
+  reviewedByUserId        String?               @db.Uuid
+  reviewedByUser          User?                 @relation("ReviewedScoreSubmissions", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  @@index([matchId])
+  @@index([submitterRegistrationId])
+  @@index([status])
+}
+
+enum ScheduleStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Venue {
+  id           String          @id @default(uuid()) @db.Uuid
+  tournamentId String          @db.Uuid
+  tournament   Tournament      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  name         String
+  location     String
+  description  String?
+  schedules    MatchSchedule[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([tournamentId])
+}
+
+model MatchSchedule {
+  id             String         @id @default(uuid()) @db.Uuid
+  matchId        String         @db.Uuid
+  match          BracketMatch   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  venueId        String         @db.Uuid
+  venue          Venue          @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  scheduledStart DateTime
+  scheduledEnd   DateTime
+  status         ScheduleStatus @default(SCHEDULED)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([matchId])
+  @@index([venueId])
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  READ
+  FAILED
+}
+
+enum NotificationType {
+  REGISTRATION_SUBMITTED
+  REGISTRATION_APPROVED
+  REGISTRATION_REJECTED
+  MATCH_SCHEDULED
+  MATCH_RESCHEDULED
+  MATCH_COMPLETED
+  DISPUTE_SUBMITTED
+  DISPUTE_RESOLVED
+  TOURNAMENT_COMPLETED
+  SCORE_SUBMISSION_PENDING
+  SCORE_SUBMISSION_APPROVED
+  SCORE_SUBMISSION_REJECTED
+}
+
+model Notification {
+  id           String             @id @default(uuid()) @db.Uuid
+  recipientId  String             @db.Uuid
+  recipient    User               @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  tournamentId String?            @db.Uuid
+  tournament   Tournament?        @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
+  matchId      String?            @db.Uuid
+  match        BracketMatch?      @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  type         NotificationType
+  title        String
+  message      String
+  status       NotificationStatus @default(PENDING)
+  readAt       DateTime?
+  eventKey     String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([recipientId])
+  @@index([tournamentId])
+  @@index([matchId])
+  @@index([recipientId, eventKey])
+}
+
+model NotificationPreference {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventType NotificationType
+  enabled   Boolean          @default(true)
+
+  @@unique([userId, eventType])
+  @@index([userId])
+}
+
+model AuditLog {
+  id           String        @id @default(uuid()) @db.Uuid
+  userId       String?       @db.Uuid
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  tournamentId String?       @db.Uuid
+  tournament   Tournament?   @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
+  matchId      String?       @db.Uuid
+  match        BracketMatch? @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  entityType   String
+  entityId     String
+  action       String
+  metadata     Json
+  ipAddress    String?
+  userAgent    String?
+  createdAt    DateTime      @default(now())
+
+  @@index([userId])
+  @@index([tournamentId])
+  @@index([matchId])
+  @@index([entityType, entityId])
+}
+
+model ApiKey {
+  id           String      @id @default(uuid()) @db.Uuid
+  tournamentId String?     @db.Uuid
+  tournament   Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  userId       String?     @db.Uuid
+  user         User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  keyHash      String      @unique
+  permissions  Json
+  lastUsedAt   DateTime?
+  expiresAt    DateTime?
+  createdAt    DateTime    @default(now())
+
+  @@index([tournamentId])
+  @@index([userId])
+}
+
+model Webhook {
+  id               String     @id @default(uuid()) @db.Uuid
+  tournamentId     String     @db.Uuid
+  tournament       Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  url              String
+  secret           String
+  enabled          Boolean    @default(true)
+  subscribedEvents Json
+  lastTriggeredAt  DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  @@unique([tournamentId, url])
+  @@index([tournamentId])
+}
+
+enum OtpType {
+  REGISTRATION
+  PASSWORD_RESET
+}
+
+model OtpVerification {
+  id        String   @id @default(uuid()) @db.Uuid
+  email     String
+  otpHash   String
+  type      OtpType
+  expiresAt DateTime
+  consumed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([email, type])
+}
+
+model TournamentOfficial {
+  id           String          @id @default(uuid()) @db.Uuid
+  tournamentId String          @db.Uuid
+  tournament   Tournament      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  userId       String          @db.Uuid
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role         String          @default("REFEREE")
+  status       String          @default("Available")
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  matchAssignments MatchOfficialAssignment[]
+
+  @@unique([tournamentId, userId])
+  @@index([tournamentId])
+  @@index([userId])
+}
+
+model MatchOfficialAssignment {
+  id                   String              @id @default(uuid()) @db.Uuid
+  matchId              String              @db.Uuid
+  match                BracketMatch        @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  tournamentOfficialId String              @db.Uuid
+  tournamentOfficial   TournamentOfficial  @relation(fields: [tournamentOfficialId], references: [id], onDelete: Cascade)
+  role                 String              @default("MAIN_REFEREE")
+  assignedAt           DateTime            @default(now())
+
+  @@unique([matchId, tournamentOfficialId])
+  @@index([matchId])
+  @@index([tournamentOfficialId])
+}
+
+enum OfficialInviteStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+  DECLINED
+}
+
+model OfficialInvitation {
+  id               String               @id @default(uuid()) @db.Uuid
+  tournamentId     String               @db.Uuid
+  tournament       Tournament           @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  invitedByUserId  String               @db.Uuid
+  invitedByUser    User                 @relation("SentOfficialInvitations", fields: [invitedByUserId], references: [id], onDelete: Cascade)
+  name             String
+  email            String?
+  phoneNumber      String?
+  role             String               @default("REFEREE")
+  tokenHash        String               @unique
+  inviteCode       String               @unique
+  status           OfficialInviteStatus @default(PENDING)
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  acceptedByUserId String?              @db.Uuid
+  acceptedByUser   User?                @relation("AcceptedOfficialInvitations", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@index([tournamentId])
+  @@index([email])
+  @@index([phoneNumber])
+  @@index([status])
+  @@index([acceptedByUserId])
+}
+
+model Game {
+  id                     String                @id
+  name                   String                @unique
+  active                 Boolean               @default(true)
+  sortOrder              Int                   @default(0)
+  category               String
+  secondaryCategories    String[]              @default([])
+  playerType             String
+  defaultTeamSize        Int?
+  minTeamSize            Int?
+  defaultSubstituteLimit Int                   @default(0)
+  supportsTeams          Boolean               @default(false)
+  supportedFormats       String[]              @default([])
+  minParticipants        Int                   @default(4)
+  maxParticipants        Int                   @default(64)
+  icon                   String                @default("Gamepad2")
+  supportsBestOf         Boolean               @default(false)
+  supportsDraws          Boolean               @default(false)
+  defaultMatchFormat     String                @default("Single Match")
+  allowedMatchFormats    String[]              @default([])
+  scoreRule              String                @default("NUMERIC_SCORE")
+  subUnitType            String                @default("GAME")
+  resultEntryType        String                @default("NUMERIC_SCORE")
+  arenaType              String?
+  platform               String?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  competitionModes       GameCompetitionMode[]
+  aliases                GameAlias[]
+
+  @@index([active, sortOrder])
+  @@index([category])
+}
+
+model GameCompetitionMode {
+  id              String  @id @default(cuid())
+  gameId          String
+  game            Game    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  name            String
+  playersPerEntry Int
+  teamBased       Boolean @default(false)
+  sortOrder       Int     @default(0)
+
+  @@unique([gameId, name])
+  @@index([gameId])
+}
+
+model GameAlias {
+  alias  String @id
+  gameId String
+  game   Game   @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@index([gameId])
+}
+
+enum ConnectedAccountProvider {
+  DISCORD
+  STEAM
+  TWITCH
+  GOOGLE
+}
+
+model ConnectedAccount {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  playerProfileId     String                   @db.Uuid
+  playerProfile       PlayerProfile            @relation(fields: [playerProfileId], references: [id], onDelete: Cascade)
+  provider            ConnectedAccountProvider
+  externalUserId      String
+  externalUsername    String?
+  externalDisplayName String?
+  externalAvatarUrl   String?
+  verifiedAt          DateTime                 @default(now())
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  @@unique([provider, externalUserId])
+  @@unique([playerProfileId, provider])
+  @@index([playerProfileId])
+  @@index([provider, externalUserId])
+}
+
+model OAuthLinkSession {
+  id               String                   @id @default(uuid()) @db.Uuid
+  playerProfileId  String                   @db.Uuid
+  playerProfile    PlayerProfile            @relation(fields: [playerProfileId], references: [id], onDelete: Cascade)
+  provider         ConnectedAccountProvider
+  stateHash        String                   @unique
+  launchTicketHash String?                  @unique
+  nonceHash        String?
+  codeVerifier     String?
+  redirectMode     String                   @default("web")
+  appRedirectUri   String?
+  webOrigin        String?
+  expiresAt        DateTime
+  consumedAt       DateTime?
+  createdAt        DateTime                 @default(now())
+
+  @@index([playerProfileId])
+  @@index([expiresAt])
+}
+
+model PlayerPlayedGame {
+  id                     String        @id @default(uuid()) @db.Uuid
+  playerProfileId        String        @db.Uuid
+  playerProfile          PlayerProfile @relation(fields: [playerProfileId], references: [id], onDelete: Cascade)
+  gameId                 String
+  firstParticipatedAt    DateTime      @default(now())
+  lastParticipatedAt     DateTime      @default(now())
+  tournamentsCount       Int           @default(1)
+  lastTournamentId       String?       @db.Uuid
+  hasCompletedTournament Boolean       @default(false)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  @@unique([playerProfileId, gameId])
+  @@index([playerProfileId])
+  @@index([gameId])
+}
+
+

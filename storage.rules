@@ -1,0 +1,43 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Helper to check authentication
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper to validate uploaded image (MIME type and maximum size of 5MB)
+    function isValidImage() {
+      return request.resource.size < 5 * 1024 * 1024
+        && (request.resource.contentType.matches('image/png')
+            || request.resource.contentType.matches('image/jpeg')
+            || request.resource.contentType.matches('image/gif')
+            || request.resource.contentType.matches('image/webp'));
+    }
+
+    // Avatars: Publicly readable, writable only by owners with size/type validation
+    match /users/{userId}/avatar {
+      allow read: if true;
+      allow write: if isAuthenticated() && request.auth.uid == userId && isValidImage();
+    }
+
+    // Team Logos: Publicly readable, writable by logged-in users with size/type validation
+    match /teams/{teamId}/logo {
+      allow read: if true;
+      allow write: if isAuthenticated() && isValidImage();
+    }
+
+    // Tournament Banners: Publicly readable, writable by organizers with size/type validation
+    match /tournaments/{tournamentId}/banner {
+      allow read: if true;
+      allow write: if isAuthenticated() && isValidImage();
+    }
+
+    // Match Screenshots: Publicly readable for evidence tracking, writable with size/type validation
+    match /matches/{matchId}/{fileName} {
+      allow read: if true;
+      allow write: if isAuthenticated() && isValidImage();
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "installCommand": "bun install --frozen-lockfile",
+  "rewrites": [
+    { "source": "/tournaments", "destination": "/index.html" },
+    { "source": "/tournaments/(.*)", "destination": "/index.html" },
+    { "source": "/tournament/(.*)", "destination": "/index.html" },
+    { "source": "/teams/(.*)", "destination": "/index.html" },
+    { "source": "/players/(.*)", "destination": "/index.html" },
+    { "source": "/organizers/(.*)", "destination": "/index.html" },
+    { "source": "/invite/(.*)", "destination": "/index.html" },
+    { "source": "/showcase", "destination": "/index.html" },
+    { "source": "/showcase/(.*)", "destination": "/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

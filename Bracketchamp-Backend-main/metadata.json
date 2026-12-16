@@ -1,0 +1,6 @@
+{
+  "name": "BracTrac Backend",
+  "description": "Infrastructure foundation and API endpoints for BracTrac.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

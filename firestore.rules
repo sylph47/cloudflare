@@ -1,0 +1,157 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper to determine if the user has developer platform credentials
+    function isDeveloper() {
+      return request.auth != null && (
+        ('email' in request.auth.token && request.auth.token.email.lower() == 'kau@dev.gg') ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'DEVELOPER' ||
+          ('platformRoles' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+           'DEVELOPER' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.platformRoles)
+        ))
+      );
+    }
+
+    // --- GLOBAL DEFAULT DENY ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- SHARED HELPERS ---
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper to determine if the logged-in user is an Organizer in Firestore
+    function isOrganizer() {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ORGANIZER';
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // --- SCHEMA VALIDATION HELPERS ---
+    
+    function isValidUser(data) {
+      return data.id is string 
+          && data.name is string 
+          && data.email is string 
+          && (!('wins' in data) || data.wins is int || data.wins is float)
+          && (!('losses' in data) || data.losses is int || data.losses is float)
+          && (!('tournamentsPlayedCount' in data) || data.tournamentsPlayedCount is int || data.tournamentsPlayedCount is float);
+    }
+
+    function isValidTeam(data) {
+      return data.id is string 
+          && data.teamName is string 
+          && data.captainId is string;
+    }
+
+    function isValidTournament(data) {
+      return data.id is string 
+          && data.name is string 
+          && data.game is string 
+          && data.format is string 
+          && data.type is string 
+          && (!('maxParticipants' in data) || data.maxParticipants is int || data.maxParticipants is float)
+          && (!('isPublic' in data) || data.isPublic is bool);
+    }
+
+    function isValidMatch(data) {
+      return data.id is string 
+          && data.roundNumber is int 
+          && data.matchIndex is int 
+          && (data.status == 'Scheduled' || data.status == 'Live' || data.status == 'Completed');
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. Users Profiles
+    match /users/{userId} {
+      allow read: if isAuthenticated() || isDeveloper();
+      allow create, update: if isDeveloper() || (((isOwner(userId) || isOrganizer()) && isValidUser(request.resource.data)));
+      allow delete: if isDeveloper();
+    }
+
+    // 2. Teams
+    match /teams/{teamId} {
+      allow read: if isAuthenticated() || isDeveloper();
+      allow create: if isDeveloper() || (isAuthenticated() 
+          && request.resource.data.captainId == request.auth.uid 
+          && isValidTeam(request.resource.data));
+      allow update: if isDeveloper() || (isAuthenticated() 
+          && (resource.data.captainId == request.auth.uid || isOrganizer()) 
+          && isValidTeam(request.resource.data));
+      allow delete: if isDeveloper() || (isAuthenticated() 
+          && (resource.data.captainId == request.auth.uid || isOrganizer()));
+    }
+
+    // 3. Tournaments
+    match /tournaments/{tournamentId} {
+      allow read: if isAuthenticated() || isDeveloper() || resource.data.isPublic == true;
+      allow create: if isDeveloper() || (isOrganizer() 
+          && request.resource.data.ownerId == request.auth.uid 
+          && isValidTournament(request.resource.data));
+      allow update: if isDeveloper() || (isAuthenticated() && (
+        resource.data.ownerId == request.auth.uid || 
+        isOrganizer() ||
+        (resource.data.isRegistrationOpen == true && request.resource.data.ownerId == resource.data.ownerId)
+      ) && isValidTournament(request.resource.data));
+      allow delete: if isDeveloper() || (isAuthenticated() 
+          && (resource.data.ownerId == request.auth.uid || isOrganizer()));
+    }
+
+    // 4. Matches
+    match /matches/{matchId} {
+      allow read: if isAuthenticated() || isDeveloper();
+      allow create, update: if isDeveloper() || (isAuthenticated() && isValidMatch(request.resource.data));
+      allow delete: if isDeveloper() || isOrganizer();
+    }
+
+    // 5. App State / Snapshot (Global Fallback Storage)
+    match /app_state/{docId} {
+      allow read, write: if isAuthenticated() || isDeveloper();
+    }
+
+    // 6. Seasons
+    match /seasons/{seasonId} {
+      allow read: if isAuthenticated() || isDeveloper();
+      allow create, update, delete: if isDeveloper() || isOrganizer();
+    }
+
+    // 7. Career Stats
+    match /careerStats/{userId} {
+      allow read: if isAuthenticated() || isDeveloper();
+      allow create, update: if isDeveloper() || isOwner(userId) || isOrganizer();
+      allow delete: if isDeveloper();
+    }
+
+    // 8. Analytics Snapshots
+    match /analyticsSnapshots/{snapshotId} {
+      allow read: if isAuthenticated() || isDeveloper();
+      allow create, update, delete: if isDeveloper() || isOrganizer();
+    }
+
+    // 9. Notifications
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() || isDeveloper();
+      allow create, update, delete: if isDeveloper() || isAuthenticated();
+    }
+
+    // 10. Developer Sandbox (Permission Verification Test)
+    match /developer/{document=**} {
+      allow read, list, create, update, delete: if isDeveloper();
+    }
+
+    // 11. Test Connection
+    match /test/{docId} {
+      allow read: if true;
+      allow write: if isAuthenticated() || isDeveloper();
+    }
+  }
+}

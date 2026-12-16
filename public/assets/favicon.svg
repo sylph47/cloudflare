@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bt-bg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fa8a33" />
+      <stop offset="48%" stop-color="#ea580c" />
+      <stop offset="100%" stop-color="#9a3412" />
+    </linearGradient>
+    <linearGradient id="bt-sheen" x1="256" y1="16" x2="256" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <!-- Rounded square badge matching BracTrac UI brand mark -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bt-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bt-sheen)" />
+  <rect x="26" y="26" width="460" height="460" rx="110" stroke="#ffffff" stroke-opacity="0.16" stroke-width="4" />
+
+  <!-- Subtle tournament bracket lines integrated into the badge corners -->
+  <path d="M84 136H118V204H84M118 170H142" stroke="#ffffff" stroke-opacity="0.22" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M428 308H394V376H428M394 342H370" stroke="#ffffff" stroke-opacity="0.22" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Crisp geometric italic "B" brand mark -->
+  <g transform="skewX(-10) translate(46, 0)">
+    <path
+      fill="#ffffff"
+      d="M174 128H290C344 128 378 156 378 198C378 225 362 246 336 256C368 266 388 291 388 324C388 369 351 398 294 398H174V128ZM232 176V236H282C308 236 322 224 322 206C322 188 308 176 282 176H232ZM232 282V350H290C318 350 332 337 332 316C332 295 318 282 290 282H232Z"
+    />
+  </g>
+</svg>

@@ -1,0 +1,6 @@
+{
+  "name": "BracTrac",
+  "description": "A modern, Challonge-style tournament platform featuring rapid registration, automatic seeding, live interactive brackets (including 4 and 8-player Double Elimination), and robust score reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

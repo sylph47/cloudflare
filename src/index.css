@@ -1,0 +1,140 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Premium Graphite / Charcoal backgrounds & elevated surfaces */
+  --color-slate-950: #111216; /* Base Body Background - Professional Slate Graphite */
+  --color-slate-900: #171921; /* Card / Main Surface Base - Sleek Charcoal */
+  --color-slate-850: #1e212b; /* Elevated Containers / Inner Blocks */
+  --color-slate-800: #262936; /* Borders / Clean outline separation */
+  --color-slate-750: #2f3342; /* Focused Borders / Active Blocks */
+  --color-slate-700: #3c4154; /* Interactive State Surfaces */
+  --color-slate-600: #4a5068; /* Subdued interactive lines */
+  --color-slate-500: #8a91ad; /* Muted text / descriptions (WCAG AA >= 4.5:1 on dark surfaces) */
+  --color-slate-400: #99a0bd; /* Secondary text */
+  --color-slate-300: #c2c7dc; /* High legibility reading text */
+  --color-slate-200: #e2e4f0; /* Near-white headings */
+  --color-slate-100: #f3f5fa; /* Pure paper contrast text */
+
+  /* Standardizing zinc/gray/neutral to the same graphite tones to eliminate mismatched black/gray patches */
+  --color-zinc-950: #111216;
+  --color-zinc-900: #171921;
+  --color-zinc-800: #1e212b;
+  --color-zinc-700: #262936;
+  --color-zinc-600: #2f3342;
+  --color-zinc-500: #8a91ad;
+  --color-zinc-400: #99a0bd;
+  --color-zinc-300: #c2c7dc;
+  --color-zinc-200: #e2e4f0;
+  --color-zinc-100: #f3f5fa;
+
+  --color-gray-950: #111216;
+  --color-gray-900: #171921;
+  --color-gray-800: #1e212b;
+  --color-gray-700: #262936;
+  --color-gray-600: #2f3342;
+  --color-gray-500: #8a91ad;
+  --color-gray-400: #99a0bd;
+  --color-gray-300: #c2c7dc;
+  --color-gray-200: #e2e4f0;
+  --color-gray-100: #f3f5fa;
+
+  --color-neutral-950: #111216;
+  --color-neutral-900: #171921;
+  --color-neutral-800: #1e212b;
+  --color-neutral-700: #262936;
+  --color-neutral-600: #2f3342;
+  --color-neutral-500: #8a91ad;
+  --color-neutral-400: #99a0bd;
+  --color-neutral-300: #c2c7dc;
+  --color-neutral-200: #e2e4f0;
+  --color-neutral-100: #f3f5fa;
+
+  /* Premium Championship Orange / Amber map for Blue (keeps buttons vibrant, rich, non-neon orange) */
+  --color-blue-50: #fffaf0;
+  --color-blue-100: #fee9cc;
+  --color-blue-200: #fcd099;
+  --color-blue-300: #fbad66;
+  --color-blue-400: #fa8a33;
+  --color-blue-500: #f97316; /* Clean Championship Orange primary */
+  --color-blue-600: #ea580c; /* Deep, bold premium amber/orange secondary */
+  --color-blue-700: #c2410c; /* Rich earthy orange for active states */
+  --color-blue-800: #9a3412;
+  --color-blue-900: #7c2d12;
+  --color-blue-950: #451a03;
+
+  /* Softened Steel-Indigo & Premium Muted Violet map (reduced gaming vibrancy by 50% for high-end sports feel) */
+  --color-indigo-50: #fbfbfe;
+  --color-indigo-100: #f3f4fc;
+  --color-indigo-200: #e5e8fa;
+  --color-indigo-300: #cbcef4;
+  --color-indigo-400: #9ea4c2; /* Sophisticated Cool Slates */
+  --color-indigo-500: #747ba6; /* Muted steel-indigo premium accent */
+  --color-indigo-600: #525a8c; /* Sophisticated deep steel-blue/purple */
+  --color-indigo-700: #252942; /* Premium graphite-indigo shade */
+  --color-indigo-800: #1a1d30; /* Extra deep elegant charcoal-indigo */
+  --color-indigo-900: #121421; /* Dark night charcoal-plum */
+  --color-indigo-950: #0c0d16;
+
+  /* Softened Purple map - matching indigo for fully cohesive dual-tone balance */
+  --color-purple-50: #fbfbfe;
+  --color-purple-100: #f3f4fc;
+  --color-purple-200: #e5e8fa;
+  --color-purple-300: #cbcef4;
+  --color-purple-400: #9ea4c2;
+  --color-purple-500: #747ba6;
+  --color-purple-600: #525a8c;
+  --color-purple-700: #252942;
+  --color-purple-800: #1a1d30;
+  --color-purple-900: #121421;
+  --color-purple-950: #0c0d16;
+
+  /* Emerald map for Green success indicators */
+  --color-green-400: #34d3a4;
+  --color-green-500: #0fa97e;
+  --color-green-600: #0b8a66;
+
+  /* Polished champagne / metal gold overrides for Championship rewards */
+  --color-amber-400: #eab308;
+  --color-amber-500: #d4af37; /* Clean luxury gold medal */
+  --color-amber-600: #ca8a04;
+  --color-yellow-500: #d4af37;
+  --color-yellow-600: #b5902b;
+
+  /* Premium dark surface shadows */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 8px 10px -6px rgba(0, 0, 0, 0.6);
+  --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.85);
+}
+
+@layer base {
+  body {
+    background-color: var(--color-slate-950);
+    color: var(--color-slate-100);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Custom subtle scrollbar styling */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-slate-900);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-slate-800);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-slate-700);
+  }
+}
+
