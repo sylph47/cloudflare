@@ -1,0 +1,37 @@
+name: Purge exposed Firebase config from Git history
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type PURGE to rewrite main history
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  purge:
+    if: ${{ inputs.confirm == 'PURGE' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out complete repository history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install git-filter-repo
+        run: |
+          python -m pip install --user git-filter-repo
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Remove exposed configuration from every commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git filter-repo --path firebase-applet-config.json --invert-paths --force
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin HEAD:refs/heads/main
