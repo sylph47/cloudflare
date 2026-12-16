@@ -3,6 +3,7 @@ export interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
   CACHE: KVNamespace;
+  JWT_SECRET?: string;
 }
 
 const json = (body: unknown, status = 200): Response =>
@@ -153,6 +154,81 @@ async function getGame(idOrAlias: string, env: Env): Promise<Response> {
   return json(await mapGame(env, row));
 }
 
+function decodeBase64Url(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="));
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function encodeBase64Url(value: Uint8Array): string {
+  let binary = "";
+  for (const byte of value) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+interface NativeTokenPayload {
+  sub: string;
+  email: string;
+  role: string;
+  bcid?: string | null;
+  username?: string;
+  exp?: number;
+  iat?: number;
+}
+
+async function verifyNativeJwt(token: string, secret: string): Promise<NativeTokenPayload | null> {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0]))) as { alg?: string; typ?: string };
+    if (header.alg !== "HS256") return null;
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      decodeBase64Url(parts[2]),
+      new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
+    );
+    if (!valid) return null;
+    const payload = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1]))) as NativeTokenPayload;
+    if (!payload.sub || !payload.email || !payload.role) return null;
+    if (typeof payload.exp !== "number" || payload.exp <= Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+async function getAuthenticatedUser(request: Request, env: Env): Promise<Record<string, unknown> | Response> {
+  if (!env.JWT_SECRET) {
+    return json({ statusCode: 503, message: "Authentication is not configured on this deployment." }, 503);
+  }
+  const authorization = request.headers.get("authorization") || "";
+  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  if (!match) return json({ statusCode: 401, message: "Authentication required." }, 401);
+  const payload = await verifyNativeJwt(match[1], env.JWT_SECRET);
+  if (!payload) return json({ statusCode: 401, message: "Invalid or expired access token." }, 401);
+
+  const user = await env.DB.prepare(
+    `SELECT "id", "bcid", "username", "email", "displayName", "photoUrl", "phoneNumber",
+            "role", "status", "isEmailVerified", "createdAt", "updatedAt", "lastLoginAt"
+       FROM "User" WHERE "id" = ? LIMIT 1`,
+  ).bind(payload.sub).first<Record<string, unknown>>();
+  if (!user || user.status !== "ACTIVE") {
+    return json({ statusCode: 401, message: "Authenticated user account is unavailable." }, 401);
+  }
+  return {
+    ...user,
+    isEmailVerified: Boolean(user.isEmailVerified),
+  };
+}
+
 async function health(env: Env): Promise<Response> {
   try {
     const db = await env.DB.prepare(
@@ -184,6 +260,16 @@ export default {
     if (path === "/api/health" || path === "/api/v1/health") {
       if (request.method !== "GET") return json({ message: "Method not allowed" }, 405);
       return health(env);
+    }
+
+    if (path === "/api/v1/auth/me" || path === "/api/auth/me") {
+      if (request.method !== "GET") return json({ message: "Method not allowed" }, 405);
+      try {
+        const user = await getAuthenticatedUser(request, env);
+        return user instanceof Response ? user : json(user);
+      } catch {
+        return json({ statusCode: 503, message: "Authentication service is unavailable." }, 503);
+      }
     }
 
     if (path === "/api/v1/games" || path === "/api/games") {

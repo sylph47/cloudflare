@@ -10,7 +10,7 @@
 
 ## Current migration status
 
-The Worker foundation and translated D1 schema are in progress. The game catalog read endpoints are implemented. Native authentication storage has been added, including OTP records and a rebuilt User table definition that permits Firebase-independent accounts.
+The Worker foundation and translated D1 schema are in progress. The game catalog read endpoints and native JWT-protected `GET /api/v1/auth/me` endpoint are implemented. Native authentication storage has been added, including OTP records and a rebuilt User table definition that permits Firebase-independent accounts.
 
 **The D1 migrations have not yet been applied to a real Cloudflare database.** The User table rebuild and all foreign-key relationships must pass the clean local D1 migration workflow before the schema is considered validated. The Worker API is not yet feature-complete, and the existing NestJS backend must remain available as the reference implementation until route and business-rule parity is established.
 
@@ -20,12 +20,12 @@ The GitHub Actions workflow `.github/workflows/cloudflare-validation.yml` applie
 
 ## Required Cloudflare resources
 
-Create a D1 database named `bractrac`, an R2 bucket named `bractrac-media`, and a KV namespace. Replace the placeholder D1 and KV IDs in `wrangler.jsonc` with the IDs from the Cloudflare dashboard before deployment.
+Create a D1 database named `bractrac`, an R2 bucket named `bractrac-media`, and a KV namespace. Configure `JWT_SECRET` as a Worker secret using the same value as the existing backend JWT secret so currently issued native tokens remain valid. Never place the secret in `wrangler.jsonc` or commit it. Replace the placeholder D1 and KV IDs in `wrangler.jsonc` with the IDs from the Cloudflare dashboard before deployment.
 
 ## Migration sequence
 
 1. Translate the complete Prisma schema and historical migrations to D1-compatible SQLite, preserving constraints, indexes, defaults, relations and business invariants.
-2. Port native authentication using compatible password verification, Web Crypto JWT signing and verification, secure OTP storage, and Resend email delivery. Do not enable auth routes until these are tested against existing contracts.
+2. Port native authentication using compatible password verification, Web Crypto JWT signing and verification, secure OTP storage, and Resend email delivery. The current Worker verifies existing HS256 native JWTs and resolves the active user for `/auth/me`; registration, OTP, login, forgot-password and reset-password remain unported and return 501. Do not enable those routes until password compatibility and email delivery are implemented and tested.
 3. Port player, organizer and official profiles plus the existing Discord, Steam, Twitch and Google OAuth/OpenID linking flows with their state, nonce, PKCE, signature and redirect validation.
 4. Port tournament, registration, team, bracket, match, scoring, dispute, official, scheduling, notification, audit, statistics, API-key and webhook routes while preserving the existing `/api/v1` contract.
 5. Move media upload and deletion to R2 with authenticated ownership checks.
