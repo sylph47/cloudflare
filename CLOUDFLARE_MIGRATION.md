@@ -12,6 +12,18 @@
 
 The Worker foundation and translated D1 schema are in progress. Implemented Worker routes currently include health, game catalog reads, native JWT-protected current-user lookup, profile collection lookup, player/organizer/official profile create and update, and public player/organizer profile lookup. Profile CRUD preserves the existing avatar URL restrictions, profile visibility filtering, organizer role promotion, and partial-update behavior. Unified player identity and connected-account extensions remain outstanding. Native authentication storage has been added, including OTP records and a rebuilt User table definition that permits Firebase-independent accounts.
 
+The source NestJS application currently registers these backend modules: Health, Precheck, Email, Users, Auth, Profiles, Uploads, Tournaments, Registrations, Teams, Rules, Brackets, Swiss, Round Robin, Disputes, Scheduling, Notifications, Audit Logs, Statistics, API Keys, Webhooks, Cache, Deep Link, Officials, and Games. This is the parity inventory for the Worker port; a module is not considered migrated merely because its tables exist.
+
+Native authentication parity requirements from the source implementation:
+- JWT uses HS256 and defaults to a seven-day expiry (JWT_EXPIRES_IN can override it). Keep the same signing secret to preserve existing native sessions.
+- Passwords and OTP hashes use bcrypt with cost 10. A Cloudflare-compatible implementation must verify existing bcrypt hashes, not replace them with a different hash format.
+- Registration normalizes email and username, rejects reserved or duplicate usernames, permits self-registration only for PLAYER and ORGANIZER, and creates an organizer profile for ORGANIZER accounts.
+- Email verification uses six-digit OTPs, bcrypt hashes, ten-minute expiry, a 30-second resend cooldown, and invalidates prior unconsumed OTPs of the same type.
+- Login accepts email or username, rejects missing password hashes and suspended/deleted accounts, and blocks unverified accounts except the source's development-only demo workflow.
+- Forgot-password must not reveal whether an account exists. Reset-password consumes a PASSWORD_RESET OTP and updates only the password hash.
+- Registration and reset emails use Resend. The Worker must return an explicit service error when required email configuration is missing, rather than report successful delivery.
+- Firebase /auth/sync remains a legacy compatibility path until its frontend consumers and identity dependencies are migrated.
+
 **The D1 migrations have not yet been applied to a real Cloudflare database.** The User table rebuild and all foreign-key relationships must pass the clean local D1 migration workflow before the schema is considered validated. The Worker API is not yet feature-complete, and the existing NestJS backend must remain available as the reference implementation until route and business-rule parity is established.
 
 ## Validation
