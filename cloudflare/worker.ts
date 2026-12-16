@@ -26,7 +26,7 @@ function parseJsonArray(value: unknown): string[] {
 }
 
 function normalizeGameName(value: string): string {
-  return value.toLowerCase().trim().replace(/[-_:]/g, " ").replace(/\\s+/g, " ");
+  return value.toLowerCase().trim().replace(/[-_:]/g, " ").replace(/\s+/g, " ");
 }
 
 interface GameRow {
@@ -179,7 +179,7 @@ async function health(env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    const path = url.pathname.replace(/\\/+$/, "") || "/";
+    const path = url.pathname.replace(/\/+$/, "") || "/";
 
     if (path === "/api/health" || path === "/api/v1/health") {
       if (request.method !== "GET") return json({ message: "Method not allowed" }, 405);
@@ -195,7 +195,7 @@ export default {
       }
     }
 
-    const gameMatch = path.match(/^\\/api\\/(?:v1\\/)?games\\/([^/]+)$/);
+    const gameMatch = path.match(/^\/api\/(?:v1\/)?games\/([^/]+)$/);
     if (gameMatch) {
       if (request.method !== "GET") return json({ message: "Method not allowed" }, 405);
       try {
